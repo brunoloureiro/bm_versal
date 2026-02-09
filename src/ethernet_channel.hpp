@@ -10,18 +10,12 @@
     #include <string>
 #endif
 
-#ifdef __cplusplus
 extern "C" {
-#endif
-
-#include <sys/types.h> 
-#include <sys/socket.h> 
-#include <arpa/inet.h> 
-#include <netinet/in.h> 
-
-#ifdef __cplusplus
+    #include <sys/types.h> 
+    #include <sys/socket.h> 
+    #include <arpa/inet.h> 
+    #include <netinet/in.h> 
 }
-#endif
 
 class EthernetChannel{
 public:

@@ -7,18 +7,15 @@
 #include "benchmark.hpp"
 #include "worker.hpp"
 #include "const.hpp"
+#include "common.hpp"
 
 #ifdef USE_C_STRING
 
 #include "b_string.hpp"
-#ifdef __cplusplus
 extern "C" {
-#endif
     #include <stdio.h>
     #include <stdlib.h>
-#ifdef __cplusplus
 }
-#endif
 
 #else
     #include <iostream>
@@ -34,28 +31,45 @@ using namespace settings;
 // update: re-worked into a class (which is also an attribute of Worker)
 // namespace xilsem_helper = XilSEMHelper;
 
-#define SIMULATE_SDCS
-
 #ifdef SIMULATE_SDCS
     #include <random>
 
-    #define SDC_CHANCE 5e-3
+    #define SDC_CHANCE 1e-1
 #endif
 
 int main() {
+    // wait a bit for the PLM stuff to finish printing.
+    common::usleep(50);
+
     Logger logger = Logger();
+
+    logger.start_log_file();
+
     // could not figure out how to cascade-initialize everything through worker,
     //  had to do it the dumb way.
     XilSEMIPI xil_ipi = XilSEMIPI(logger);
     XilSEMHelper xil_helper = XilSEMHelper(logger, xil_ipi);
     Worker worker = Worker(logger, xil_helper);
 
-    logger.start_log_file();
+    bool same_ipi = &xil_ipi == &(xil_helper.ipi_instance);
+    bool same_helper = &xil_helper == &(worker.xilsem_helper);
+    bool same_logger_worker = &logger == &(worker.logger);
+    bool same_logger_helper = &logger == &(xil_helper.logger);
+    bool same_logger_ipi = &logger == &(xil_ipi.logger);
 
-    xil_ipi.init_ipi();
+    std::ostringstream debug_message;
+    debug_message << "same_ipi:" << same_ipi
+        << " same_helper:" << same_helper
+        << " same_logger_worker:" << same_logger_worker
+        << " same_logger_helper:" << same_logger_helper
+        << " same_logger_ipi:" << same_logger_ipi;
+
+    logger.debug(debug_message.str());
 
     // ensure that the beam is closed while setting up
     worker.close_beam();
+
+    xil_ipi.init_ipi();
 
     #ifdef TERMINAL_LOGGING
         TerminalLogger terminal_logger = TerminalLogger();
@@ -63,7 +77,7 @@ int main() {
 
     Timer timer;
     timer.tic();
-    aie_benchmark::Benchmark benchmark = aie_benchmark::load_model();
+    aie_benchmark::Benchmark benchmark = aie_benchmark::Benchmark(logger, worker);
     timer.toc();
 
     {  // start PERF logging model loading
@@ -97,47 +111,13 @@ int main() {
 
     }  // end PERF logging model loading
 
-    int* inputs_ptr;
-    int* golden_ptr;
+    BenchmarkInput* inputs_ptr;
+    BenchmarkOutput* golden_ptr;
 
     timer.tic(); // tic data loading
-    int res = aie_benchmark::load_input_data(&inputs_ptr);
-    if (res != RETURN_SUCCESS){
-        #ifdef USE_C_STRING
-            SString err_string;
-            sprintf(
-                err_string.string,
-                "Error loading input data: %d\n",
-                res
-            );
-            fprintf(stderr, "%s\n", err_string.string);
-            fprintf(stdout, "%s\n", err_string.string);
-        #else
-            auto err_string = "Error loading input data: ";
-            std::cerr << err_string << res << std::endl;
-            std::cout << err_string << res << std::endl;
-        #endif
-        return(-1);
-    }
+    inputs_ptr = benchmark.load_input_data();
 
-    res = aie_benchmark::load_golden(&golden_ptr);
-    if (res != RETURN_SUCCESS){
-        #ifdef USE_C_STRING
-            SString err_string;
-            sprintf(
-                err_string.string,
-                "Error loading golden data: %d\n",
-                res
-            );
-            fprintf(stderr, "%s\n", err_string.string);
-            fprintf(stdout, "%s\n", err_string.string);
-        #else
-            auto err_string = "Error loading golden data: ";
-            std::cerr << err_string << res << std::endl;
-            std::cout << err_string << res << std::endl;
-        #endif
-        return(-1);
-    }
+    golden_ptr = benchmark.load_golden();
     timer.toc(); // toc data loading
 
     {  // start PERF logging data loading
@@ -177,6 +157,39 @@ int main() {
     int current_warmup_iterations = 0;
     int const expected_warmup_iterations = std::max(warmup_iterations, input_count);
 
+#ifdef ENABLE_XILSEM_INJECTIONS
+    /*
+    // Injection 1: correctable error before check
+    // Injection 2: correctable error after check
+    // Injection 3: correctable error during benchmark
+        ^^^^^^^ These just double-check that correctable errors aren't any issue
+
+    // Injection 4: some form of uncorrectable error (different executions)
+    //    case 1: uncorrectable error before check
+    //    case 2: uncorrectable error after check
+    //    case 3: uncorrectable error during check
+    //    case 4: CRC error before check
+    //    case 5: CRC error after check
+    //    case 6: CRC error during check
+        ^^^^^^^ These check that we are correctly handling uncorrectable errors
+                    i.e., start the counter for iterations, and then stop
+
+    // Injection 5: correctable error (anywhere is fine, probably)
+        ^^^^^^^ This double-checks that correctable errors during the shutdown sequence do not break anything
+    
+    // Injection 6: Uncorrectable error (again, anywhere)
+        case 1: do not inject this
+        case 2: actually inject it
+        
+        ^^^^^^^ This double-checks that uncorrectable errors during the shutdown sequence do not break anything
+                  but it is also worth testing without this so that we validate that the setup shuts down after 1 error
+
+    */
+   #define XILSEM_INJECTION_4_CASE 1
+   #define XILSEM_INJECTION_6_CASE 1
+    int injection_count = 0;
+#endif
+
     bool reset_script = false;
 
     for (int it = 0; it < max_iterations; ++it) {
@@ -192,6 +205,33 @@ int main() {
             bool iteration_err;
 
             bool log_xilsem_iteration = (total_iterations % log_xilsem_every == 0);
+
+        #ifdef ENABLE_XILSEM_INJECTIONS
+            // Inject a correctable error in iteration 3
+            if (total_iterations == 3 && injection_count == 0){
+                logger.debug("Attempting to inject correctable error (injection #1)");
+                xil_ipi.inject_correctable_error();
+                injection_count++;
+            }
+            // Inject an uncorrectable error in iteration 20
+            // (after three previous injections)    
+            else if (total_iterations == 20 && injection_count == 3){
+                std::ostringstream info_message;
+                info_message << "Attempting to inject error (injection #4) (uncorrectable), case " << XILSEM_INJECTION_4_CASE;
+                logger.debug(info_message.str());
+                if (XILSEM_INJECTION_4_CASE == 1){
+                    xil_ipi.inject_uncorrectable_error();
+                    injection_count++;
+                }else if (XILSEM_INJECTION_4_CASE == 4){
+                    xil_ipi.inject_crc_error();
+                    injection_count++;
+                }else{
+                    std::ostringstream error_message;
+                    error_message << "Injection failed: invalid case for injection #4: " << XILSEM_INJECTION_4_CASE;
+                    logger.error(error_message.str());
+                }
+            }
+        #endif
 
             timer.tic();
             xilsem_error = worker.xilsem_helper.check_stats_pre_iteration(log_xilsem_iteration);
@@ -256,8 +296,35 @@ int main() {
                     worker.open_beam();
                 }
 
-                int* inputs = inputs_ptr + (input_index * settings::input_size);
-                int* golden = golden_ptr + (input_index * settings::golden_size);
+                BenchmarkInput* inputs = inputs_ptr + (input_index * settings::input_size);
+                BenchmarkOutput* golden = golden_ptr + (input_index * settings::golden_size);
+            #ifdef ENABLE_XILSEM_INJECTIONS
+                // Inject a correctable error in iteration 7
+                // (after two previous injections)
+                if (total_iterations == 13 && injection_count == 2){
+                    logger.debug("Attempting to inject correctable error (injection #3)");
+                    xil_ipi.inject_correctable_error();
+                    injection_count++;
+                }
+                // Inject an uncorrectable error in iteration 20
+                // (after three previous injections)    
+                else if (total_iterations == 20 && injection_count == 3){
+                    std::ostringstream info_message;
+                    info_message << "Attempting to inject error (injection #4) (uncorrectable), case " << XILSEM_INJECTION_4_CASE;
+                    logger.debug(info_message.str());
+                    if (XILSEM_INJECTION_4_CASE == 3){
+                        xil_ipi.inject_uncorrectable_error();
+                        injection_count++;
+                    }else if (XILSEM_INJECTION_4_CASE == 6){
+                        xil_ipi.inject_crc_error();
+                        injection_count++;
+                    }else{
+                        std::ostringstream error_message;
+                        error_message << "Injection failed: invalid case for injection #4: " << XILSEM_INJECTION_4_CASE;
+                        logger.error(error_message.str());
+                    }
+                }
+            #endif
                 timer.tic();
                 worker.start_iteration();
                 logger.start_iteration();
@@ -319,9 +386,68 @@ int main() {
                     logger.warning("XilSEM critical_error");
                 }
 
+            #ifdef ENABLE_XILSEM_INJECTIONS
+                // Inject a correctable error in iteration 7
+                // (after one previous injection)
+                if (total_iterations == 7 && injection_count == 1){
+                    logger.debug("Attempting to inject correctable error (injection #2)");
+                    xil_ipi.inject_correctable_error();
+                    injection_count++;
+                }
+                // Inject an uncorrectable error in iteration 20
+                // (after three previous injections)    
+                else if (total_iterations == 20 && injection_count == 3){
+                    std::ostringstream info_message;
+                    info_message << "Attempting to inject error (injection #4) (uncorrectable), case " << XILSEM_INJECTION_4_CASE;
+                    logger.debug(info_message.str());
+                    if (XILSEM_INJECTION_4_CASE == 2){
+                        xil_ipi.inject_uncorrectable_error();
+                        injection_count++;
+                    }else if (XILSEM_INJECTION_4_CASE == 5){
+                        xil_ipi.inject_crc_error();
+                        injection_count++;
+                    }else{
+                        std::ostringstream error_message;
+                        error_message << "Injection failed: invalid case for injection #4: " << XILSEM_INJECTION_4_CASE;
+                        logger.error(error_message.str());
+                    }
+                }
+                // Inject a correctable error in iteration 21
+                // (after four previous injections)
+                else if (total_iterations == 21 && injection_count == 4){
+                    logger.debug("Attempting to inject correctable error (injection #5)");
+                    xil_ipi.inject_correctable_error();
+                    injection_count++;
+                }
+                // Inject an uncorrectable error in iteration 22
+                // (after five previous injections)    
+                else if (total_iterations == 22 && injection_count == 5){
+                    if (XILSEM_INJECTION_6_CASE != 1){
+                        std::ostringstream info_message;
+                        info_message << "Attempting to inject error #6 (uncorrectable), case " << XILSEM_INJECTION_6_CASE;
+                        logger.debug(info_message.str());
+                    }
+                    if (XILSEM_INJECTION_6_CASE == 1){
+                        // not actually injecting anything
+                    }
+                    else if (XILSEM_INJECTION_6_CASE == 2){
+                        xil_ipi.inject_uncorrectable_error();
+                        injection_count++;
+                    }else if (XILSEM_INJECTION_6_CASE == 3){
+                        xil_ipi.inject_crc_error();
+                        injection_count++;
+                    }else{
+                        std::ostringstream error_message;
+                        error_message << "Injection failed: invalid case for injection #6: " << XILSEM_INJECTION_6_CASE;
+                        logger.error(error_message.str());
+                    }
+                }
+            #endif
+
                 iteration_err = false;
 
                 #ifdef SIMULATE_SDCS
+                    logger.debug("Injecting SDC...");
                     float rng = static_cast <float> (rand() / static_cast <float> (RAND_MAX));
                     if (rng <= SDC_CHANCE){
                         result.output[1] += 1;
@@ -329,12 +455,10 @@ int main() {
                 #endif
                 
                 timer.tic();
-                iteration_err = aie_benchmark::has_error(
+                iteration_err = benchmark.has_error(
                     settings::golden_size,
                     result.output,
                     golden,
-                    logger,
-                    worker,
                     input_index,
                     total_iterations
                 );
@@ -384,8 +508,10 @@ int main() {
                 */
 
                 timer.tic();
-                free(inputs_ptr);
-                free(golden_ptr);
+                //free(inputs_ptr);
+                //free(golden_ptr);
+                //delete inputs_ptr;
+                //delete golden_ptr;
                 timer.toc();
 
                 {  // start PERF logging data destroying
@@ -421,9 +547,9 @@ int main() {
 
                 // now load everything again
 
-                timer.tic();
-                benchmark = aie_benchmark::load_model();
-                timer.toc();
+                //timer.tic();
+                //benchmark = aie_benchmark::Benchmark(logger, worker);
+                //timer.toc();
 
                 {  // start PERF logging model loading
 
@@ -457,43 +583,9 @@ int main() {
                 }  // end PERF logging model loading
 
                 timer.tic(); // tic data loading
-                int res = aie_benchmark::load_input_data(&inputs_ptr);
-                if (res != RETURN_SUCCESS){
-                    #ifdef USE_C_STRING
-                        SString err_string;
-                        sprintf(
-                            err_string.string,
-                            "Error loading input data: %d\n",
-                            res
-                        );
-                        fprintf(stderr, err_string.string);
-                        fprintf(stdout, err_string.string);
-                    #else
-                        auto err_string = "Error loading input data: ";
-                        std::cerr << err_string << res << std::endl;
-                        std::cout << err_string << res << std::endl;
-                    #endif
-                    return(-1);
-                }
+                inputs_ptr = benchmark.load_input_data();
 
-                res = aie_benchmark::load_golden(&golden_ptr);
-                if (res != RETURN_SUCCESS){
-                    #ifdef USE_C_STRING
-                        SString err_string;
-                        sprintf(
-                            err_string.string,
-                            "Error loading golden data: %d\n",
-                            res
-                        );
-                        fprintf(stderr, err_string.string);
-                        fprintf(stdout, err_string.string);
-                    #else
-                        auto err_string = "Error loading golden data: ";
-                        std::cerr << err_string << res << std::endl;
-                        std::cout << err_string << res << std::endl;
-                    #endif
-                    return(-1);
-                }
+                golden_ptr = benchmark.load_golden();
                 timer.toc(); // toc data loading
 
                 {  // start PERF logging data loading

@@ -40,6 +40,13 @@ bool XilSEMHelper::check_stats(bool log_stats, bool pre_iter_check){
         curr_err_count.internal_errors != last_err_count.internal_errors
     );
 
+    bool crit_error = (
+        curr_err_count.uncorrectable_errors != last_err_count.uncorrectable_errors ||
+        curr_err_count.crc_errors != last_err_count.crc_errors ||
+        curr_err_count.internal_errors != last_err_count.internal_errors
+    );
+
+    // it is fine to not update if there were no changes (has_error == changed)
     if (log_stats || has_error){
         // log previous stats
         bool old_stats = true;
@@ -50,12 +57,6 @@ bool XilSEMHelper::check_stats(bool log_stats, bool pre_iter_check){
         old_stats = false;
         log_current_stats(old_stats, has_error, pre_iter_check);
     }
-
-    bool crit_error = (
-        curr_err_count.uncorrectable_errors != last_err_count.uncorrectable_errors ||
-        curr_err_count.crc_errors != last_err_count.crc_errors ||
-        curr_err_count.internal_errors != last_err_count.internal_errors
-    );
 
     if (crit_error){
         // was not already in shut-down state

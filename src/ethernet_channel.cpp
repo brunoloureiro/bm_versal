@@ -1,17 +1,13 @@
 #include "ethernet_channel.hpp"
 
-#ifdef __cplusplus
 extern "C" {
-#endif
-#include <stdlib.h>
-#include <unistd.h>
-#include <sys/types.h>
-#include <sys/socket.h>
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#ifdef __cplusplus
+    #include <stdlib.h>
+    #include <unistd.h>
+    #include <sys/types.h>
+    #include <sys/socket.h>
+    #include <arpa/inet.h>
+    #include <netinet/in.h>
 }
-#endif
 
 
 #define DEBUG

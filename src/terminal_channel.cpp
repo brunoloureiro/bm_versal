@@ -5,6 +5,7 @@
 #else
     #include <iostream>
     #include <string>
+    #include <sstream>
 #endif
 
 
@@ -34,12 +35,33 @@
     void TerminalChannel::send(
         const std::string &msg,
         bool newline
-    ) {
+    ){
+        std::ostringstream msg_stream;
+
+        msg_stream << msg;
         if (newline){
-            std::cout << msg << std::endl;
-        }else{
-            std::cout << msg;
+            msg_stream << std::endl;
         }
+
+        // this is not a true lock
+        // but it works in our setting (single-core + interruptions)
+        // "lock" is free
+        if (!printing){
+            printing = true;
+            // empty queue first
+            while(!message_queue.empty()){
+                send_message(message_queue.front());
+                message_queue.pop();
+            }
+            send_message(msg_stream.str());
+            printing = false;
+        }else{
+            message_queue.push(msg_stream.str());
+        }
+    }
+
+    void TerminalChannel::send_message(const std::string &msg){
+        std::cout << msg;
     }
 
 #endif

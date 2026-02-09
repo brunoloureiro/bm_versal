@@ -4,64 +4,51 @@
 //     xsem_ipi.h           //
 // *********************** //
 
-#ifdef __cplusplus
 extern "C" {
-#endif
+    #include <xstatus.h>
+    #include <xipipsu_hw.h>
+    #include <xipipsu.h>
+    #include "xsem_client_api.h"
 
-#include <xstatus.h>
-#include <xipipsu_hw.h>
-#include <xipipsu.h>
-#include "xsem_client_api.h"
+    #if defined(VERSAL_NET) && !defined(VERSAL_2VE_2VM)
+        #define SRC_IPI_MASK	(XPAR_XIPIPS_TARGET_PSX_PMC_0_CH0_MASK)
+    #elif defined(VERSAL_2VE_2VM) && defined(VERSAL_NET)
+        #define SRC_IPI_MASK	(XPAR_XIPIPS_TARGET_PMC_0_CH0_MASK)
+    #else
+        #define SRC_IPI_MASK	(XPAR_XIPIPS_TARGET_PSV_PMC_0_CH0_MASK)
+    #endif
 
-#if defined(VERSAL_NET) && !defined(VERSAL_2VE_2VM)
-	#define SRC_IPI_MASK	(XPAR_XIPIPS_TARGET_PSX_PMC_0_CH0_MASK)
-#elif defined(VERSAL_2VE_2VM) && defined(VERSAL_NET)
-	#define SRC_IPI_MASK	(XPAR_XIPIPS_TARGET_PMC_0_CH0_MASK)
-#else
-	#define SRC_IPI_MASK	(XPAR_XIPIPS_TARGET_PSV_PMC_0_CH0_MASK)
-#endif
+    #ifdef SDT
+        #define XSEM_SSIT_MAX_SLR_CNT	NUMBER_OF_SLRS
+    #endif
 
-#ifdef SDT
-    #define XSEM_SSIT_MAX_SLR_CNT	NUMBER_OF_SLRS
-#endif
-
-typedef void (*IpiCallback)(XIpiPsu *const InstancePtr);
-
-#ifdef __cplusplus
+    typedef void (*IpiCallback)(XIpiPsu *const InstancePtr);
 }
-#endif
 
 // ************************* //
 //     xsem_gic_setup.h     //
 // *********************** //
 
-#ifdef __cplusplus
 extern "C" {
-#endif
+    #include <xscugic.h>
+    #include <xscugic_hw.h>
 
-#include <xscugic.h>
-#include <xscugic_hw.h>
+    #define INTC_DEVICE_ID	(XPAR_SCUGIC_SINGLE_DEVICE_ID)
 
-#define INTC_DEVICE_ID	(XPAR_SCUGIC_SINGLE_DEVICE_ID)
+    s32 GicSetupInterruptSystem(XScuGic *gic_inst);
 
-s32 GicSetupInterruptSystem(XScuGic *gic_inst);
+    #define INCLUDE_XILSEM_HEADERS
 
-#define INCLUDE_XILSEM_HEADERS
-
-#ifdef INCLUDE_XILMSEM_HEADERS
-
-#include "xil_printf.h"
-#include "sleep.h"
-#include "xsem_client_api.h"
-
-#endif
-
-#ifdef __cplusplus
+    #ifdef INCLUDE_XILMSEM_HEADERS
+        #include "xil_printf.h"
+        //#include "sleep.h"
+        #include "xsem_client_api.h"
+    #endif
 }
-#endif
 
 #include "settings.hpp"
 #include "logger.hpp"
+#include "common.hpp"
 
 //#define XILSEM_DEBUG
 
@@ -93,22 +80,31 @@ public:
     XilSEMErrorCount get_error_count();
     XStatus start_xilsem_scan();
     XStatus stop_scan();
-    void xilsem_callback(XIpiPsu *useless_pointer_for_method_signature);
+    void xilsem_callback();
+    Logger &logger;
     XilSEMIPI(Logger &external_logger): logger(external_logger) {}
+#ifdef ENABLE_XILSEM_INJECTIONS
+    XStatus inject_correctable_error();
+    XStatus inject_uncorrectable_error();
+    XStatus inject_crc_error();
+#endif
+
 private:
+#ifdef ENABLE_XILSEM_INJECTIONS
+    XStatus inject_error(XSemCfrErrInjData error_data, bool stop_scanning, bool start_scanning);
+#endif
     XStatus configure_ipi();
     s32 setup_gic_interrupt();
     XStatus handle_cram_event(u32 payload[]);
     XStatus handle_npi_event(u32 payload[]);
     XIpiPsu ipi_inst;
     XScuGic gic_inst;
-    XSem_Notifier Notifier = {
+    XSem_Notifier notifier = {
         .Module = XSEM_NOTIFY_CRAM,
         .Event = XSEM_EVENT_CRAM_UNCOR_ECC_ERR | XSEM_EVENT_CRAM_CRC_ERR | \
 		    XSEM_EVENT_CRAM_INT_ERR | XSEM_EVENT_CRAM_COR_ECC_ERR,
 	    .Flag = 1U,
     };
-    Logger logger;
     int correctable_errors = 0;
     int uncorrectable_errors = 0;
     int crc_errors = 0;

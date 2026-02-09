@@ -2,12 +2,16 @@
 
 #include "common.hpp"
 
+
+//TODO: Remove
 #ifdef USE_C_STRING
     #include "b_string.hpp"
 #else
     #include <iostream>
     #include <string>
 #endif
+
+#include <queue>
 
 class TerminalChannel{
 public:
@@ -17,5 +21,11 @@ public:
     #else
         void send(const std::string &msg, bool newline=true);
     #endif
+private:
+    bool printing = false;
+
+    void send_message(const std::string &msg);
+
+    std::queue<std::string> message_queue;
 };
 

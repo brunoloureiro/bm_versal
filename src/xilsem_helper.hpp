@@ -9,11 +9,11 @@ public:
     bool check_stats_pre_iteration(bool log_stats=true);
     bool check_stats_post_iteration(bool log_stats=true);
     bool is_critical_error();
-    XilSEMHelper(Logger &external_logger, XilSEMIPI xil_ipi): logger(external_logger), ipi_instance(xil_ipi) {}
+    Logger &logger;
+    XilSEMIPI &ipi_instance;
+    XilSEMHelper(Logger &external_logger, XilSEMIPI &xil_ipi): logger(external_logger), ipi_instance(xil_ipi) {}
 
 private:
-    Logger logger;
-    XilSEMIPI ipi_instance;
     int max_iters_after_error = settings::max_iterations_after_xilsem_error;
     XilSEMErrorCount last_err_count = {
         .correctable_errors = 0,

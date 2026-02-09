@@ -4,13 +4,9 @@
 
 #include <cstring>
 
-#ifdef __cplusplus
 extern "C" {
-#endif
-#include <stdio.h>
-#ifdef __cplusplus
+    #include <stdio.h>
 }
-#endif
 
 // I am not sure if this is needed
 // I know, in C, if I declare char string[n] in a function, I cannot return *string

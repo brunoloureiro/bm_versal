@@ -1,8 +1,7 @@
 // This file will have settings for the bare-metal implementation
 // Since we are not calling an executable, we cannot pass command line arguments
 
-#ifndef BENCHMARK_SETTINGS
-#define BENCHMARK_SETTINGS
+#pragma once
 
 #include "common.hpp"
 
@@ -16,39 +15,55 @@
 
 #ifdef ENABLE_ETHERNET
 
-#ifdef __cplusplus
 extern "C" {
-#endif
     #include <sys/types.h> 
     #include <sys/socket.h> 
     #include <arpa/inet.h> 
     #include <netinet/in.h> 
-#ifdef __cplusplus
 }
-#endif
 
 #endif
 
+// Un/define to disable/enable terminal logging
+//   this is mostly useful when sending logs over the ethernet
+//   and printing some messages to the terminal is desired for debugging
 #define TERMINAL_LOGGING
+
+// Un/define to simulate SDCs at a high-level (modifying output)
+#define SIMULATE_SDCS
+
+// Enable XilSEM error injections (for debugging/testing purposes)
+#define ENABLE_XILSEM_INJECTIONS 
 
 namespace settings {
     bool const terminal_logging = true;
 
     int const max_iterations = 999999;
 
-    // how many different inputs we have total
-    //int const input_count = 32;
-    int const input_count = 2;
-
-    // size of each input
-    int const input_size = 3;
-    // size of each output (may differ from input size)
-    int const golden_size = 3;
-
     bool const include_warmup = true;
     int const warmup_iterations = 5;
 
     // Model const graph = benchmarkGraph;
+
+    // TODO: Update for new BM
+
+    // how many different inputs we have total
+    //int const input_count = 32;
+    int const input_count = 2;
+    // each input generates an output (1 <=> 1)
+    int const output_count = input_count;
+
+    // size of each input
+    int const input_size = 128;
+    // size of each output (may differ from input size)
+    int const golden_size = 128;
+
+    
+    const int aie_cycles_per_iteration = 4;
+    const int aie_graph_input_multiplier = 4;
+    const int aie_graph_output_multiplier = 4;
+
+    const int aie_max_wait_cycles_multiplier = 10;
 
     // error-checking settings
 
@@ -56,7 +71,7 @@ namespace settings {
 
     // logging settings
 
-    size_t const log_xilsem_every = 100;
+    size_t const log_xilsem_every = 1;
 
     size_t const log_every = 1;
 
@@ -64,7 +79,8 @@ namespace settings {
 
     size_t const max_errors_in_iteration = 500;
     bool const terminate_on_consecutive_errors = true;
-
+    size_t const minimum_iteration_gap_between_sdcs = 5;
+    
     // server settings
 
     #ifdef ENABLE_ETHERNET
@@ -95,6 +111,7 @@ namespace settings {
         #define CONSOLE_LOGGING_STRING "enableconsolelog=False"
     #endif
 
+    // TODO: fix this
     #define TEST_INFO_PREAMBLE "framework:BareMetal framework_version:0.1.5 device:VE2302 testsamples=32 "
     #define TEST_INFO_POST " model=GeMM log_interval=10 skip_warmup=False warmup=5 simulate_seu=False debug=False"
 
@@ -113,5 +130,3 @@ namespace settings {
     int const max_iterations_after_xilsem_error = 5;
 
 } // END NAMESPACE SETTINGS
-
-#endif // BENCHMARK_SETTINGS

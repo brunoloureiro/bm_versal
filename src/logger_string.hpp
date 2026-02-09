@@ -25,8 +25,10 @@
 //#ifndef LIB_LOGHELPER_COMMON_HPP
 //#define LIB_LOGHELPER_COMMON_HPP
 
+#define DEBUG_LH
+
 inline std::string _exception_info(const std::string &message, const std::string &file, int line) {
-    #ifdef DEBUG
+    #ifdef DEBUG_LH
         return message + " - FILE:" + file + ":" + std::to_string(line) + "\n";
     #else
         return "";
@@ -77,11 +79,10 @@ protected:
     bool iterating = false;
     bool started = false;
     bool ended = false;
-
-
+    
     size_t iteration_number;
     size_t total_kernel_errors = 0;
-    size_t last_iter_with_errors;
+    size_t last_iter_with_errors = 0;
     double acc_kernel_time = 0;
 
     Timer kernel_timer = Timer();

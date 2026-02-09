@@ -13,15 +13,14 @@
 #ifdef BAREMETAL
 
     #ifndef DISABLE_TIMESTAMPS
-         TODO: FIND THE PROPER BAREMETAL LIB TO COUNT CLOCK CYCLES (cannot actually use time)
-        #ifdef __cplusplus
+        // TODO: FIND THE PROPER BAREMETAL LIB TO COUNT CLOCK CYCLES (cannot actually use time)
+        /*
         extern "C" {
-        #endif
             #include <time.h>
-        #ifdef __cplusplus
         }
-        #endif
-        typedef timespec TimerClock;
+        */
+        //typedef timespec TimerClock;
+        typedef double TimerClock;
     #else
         typedef double TimerClock;
     #endif

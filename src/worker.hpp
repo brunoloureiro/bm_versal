@@ -18,9 +18,9 @@ public:
     void start_iteration();
     void end_iteration();
     void log_performance_metrics();
-    XilSEMHelper xilsem_helper;
-    
-    Worker(Logger &external_logger, XilSEMHelper xsem_helper): logger(external_logger), xilsem_helper(xsem_helper) {log_timer.tic();}
+    Logger &logger;
+    XilSEMHelper &xilsem_helper;
+    Worker(Logger &external_logger, XilSEMHelper &xsem_helper): logger(external_logger), xilsem_helper(xsem_helper) {log_timer.tic();}
 
 private:
     // probably not the best way to implement this
@@ -35,7 +35,6 @@ private:
     bool first_iteration = true;
 
     Timer log_timer = Timer();
-    Logger logger;
     #ifdef ENABLE_ETHERNET
         EthernetChannel comm_channel = EthernetChannel(settings::server_address, settings::server_port);
     #else

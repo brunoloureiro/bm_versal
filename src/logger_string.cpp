@@ -110,10 +110,10 @@ void Logger::error_count(size_t kernel_errors) {
         logging_channel.send(output.str());
 
         // "#ABORT amount of errors equals of the last iteration\n");
-        if (kernel_errors == last_iter_with_errors &&
-            last_iter_with_errors + 1 == iteration_number &&
-            terminate_on_consecutive_errors) {
-            const std::string abort_error = "#ABORT amount of errors equals of the last iteration\n";
+        if (last_iter_with_errors + settings::minimum_iteration_gap_between_sdcs >= iteration_number &&
+            terminate_on_consecutive_errors
+        ) {
+            const std::string abort_error = "#ABORT found SDCs in consecutive iterations";
 
             logging_channel.send(abort_error);
 
@@ -129,7 +129,6 @@ void Logger::error_count(size_t kernel_errors) {
             THROW_EXCEPTION(abort_error);
         }
 
-        last_iter_with_errors = kernel_errors;
         last_iter_with_errors = iteration_number;
     }
 }
